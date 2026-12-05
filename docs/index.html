@@ -60,11 +60,13 @@ table{width:100%;border-collapse:collapse;font-size:15px}
 th{font-size:13px;font-weight:500;color:var(--mute);text-align:left;padding:8px 6px;border-bottom:2px solid var(--ink)}
 td{padding:9px 6px;border-bottom:1px solid var(--rule);vertical-align:middle}
 td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
-tr.top3 td:first-child{font-weight:600}
 .meter{height:10px;background:var(--rule);border-radius:5px;overflow:hidden;min-width:60px}
 .meter i{display:block;height:100%;background:var(--acc);border-radius:5px}
-tr.top3 .meter i{background:var(--hot)}
-.tag{display:inline-block;font-size:12px;font-weight:600;color:var(--hot);background:var(--hotbg);border-radius:20px;padding:1px 8px;margin-left:6px;white-space:nowrap}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:20px;padding:2px 9px;white-space:nowrap}
+.l0 .tag{color:var(--mute);background:var(--rule)}.l1 .tag{color:var(--acc);background:var(--accbg)}.l2 .tag{color:light-dark(#fff,#0c1415);background:var(--acc)}
+.l3 .tag{color:var(--hot);background:var(--hotbg)}.l4 .tag{color:light-dark(#fff,#1a0d0a);background:var(--hot)}
+.l0 .meter i{background:light-dark(#9fb9ba,#4b6b6d)}.l3 .meter i,.l4 .meter i{background:var(--hot)}.l3 td:first-child,.l4 td:first-child{font-weight:600}
+.bands{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--mute);margin:14px 0 0}.bands span{white-space:nowrap}
 .note{font-size:14px;color:var(--mute);border-left:3px solid var(--rule);padding:4px 0 4px 12px;margin:20px 0}
 .msg{font-size:14px;color:var(--acc);min-height:1.4em;margin-top:8px}
 details{margin-top:22px}summary{cursor:pointer;color:var(--acc);font-weight:500;min-height:44px;display:flex;align-items:center}
@@ -72,7 +74,7 @@ details{margin-top:22px}summary{cursor:pointer;color:var(--acc);font-weight:500;
 .ans button{min-height:44px;padding:4px;font-size:13px;font-variant-numeric:tabular-nums}
 .ans b{color:var(--acc)}
 footer{font-size:12px;color:var(--mute);margin-top:28px;line-height:1.5}
-@media(max-width:600px){table{font-size:14px}.hm{display:none}.sum{gap:8px}.sum b{font-size:24px}}
+@media(max-width:600px){table{font-size:14px}.hm,.bm{display:none}.sum{gap:8px}.sum b{font-size:24px}}
 @media(prefers-reduced-motion:reduce){.bar i{transition:none}}
 </style>
 </head>
@@ -126,11 +128,12 @@ footer{font-size:12px;color:var(--mute);margin-top:28px;line-height:1.5}
     </div>
     <div class="card" style="padding-inline:clamp(12px,3vw,28px)">
       <table>
-        <thead><tr><th>Schema</th><th class="n hm">Items</th><th class="n">Total</th><th class="n">Mean</th><th style="width:28%">Mean, 1 to 6</th></tr></thead>
+        <thead><tr><th>Schema</th><th class="n hm">Items</th><th class="n">Total</th><th class="n">Mean</th><th>Rating</th><th class="bm" style="width:22%">Mean, 1 to 6</th></tr></thead>
         <tbody id="tbody"></tbody>
       </table>
+      <div class="bands" id="bands"></div>
     </div>
-    <p class="note">Scores follow the YSQ-S3 scoring form: each schema's five items are added for a Total (5 to 30) and averaged for a Mean (1 to 6). The scoring form gives no cut-off for a "high" score, so the three schemas with the highest means (and any tied with them) are marked, and the count of items rated 5 or 6 is shown on the PDF for reference. Results are best discussed with your therapist.</p>
+    <p class="note">Scores follow the YSQ-S3 scoring form: each schema's five items are added for a Total (5 to 30) and averaged for a Mean (1 to 6). The scoring form gives no cut-off for a "high" score, so each schema is given a rating from its mean, using bands that follow the answer scale: an average below 2 means its statements were mostly untrue of you, and 4 or more means they were at least moderately true. The PDF also shows how many of each schema's items you rated 5 or 6. Results are best discussed with your therapist.</p>
     <div class="row">
       <button class="primary" id="pdf">Download PDF</button>
       <button id="edit">Change answers</button>
@@ -304,20 +307,21 @@ function score(){
     return { name, items, vals, total, mean: total/5, high: vals.filter(v => v >= 5).length };
   });
 }
-// Highest three means (ties with third place included); ignore schemas at the floor of 1
-function topNames(sc){ const m = sc.map(s => s.mean).sort((a,b) => b-a)[2]; return sc.filter(s => s.mean >= m && s.mean > 1).map(s => s.name); }
+// Rating bands on the 1-6 mean (the scoring form has no official cut-offs)
+const BANDS = [[1,"Low","1.0 to 1.9"],[2,"Mild","2.0 to 2.9"],[3,"Moderate","3.0 to 3.9"],[4,"High","4.0 to 4.9"],[5,"Very high","5.0 to 6.0"]];
+const level = m => m >= 5 ? 4 : m >= 4 ? 3 : m >= 3 ? 2 : m >= 2 ? 1 : 0;
 function renderResults(){
   const sc = score();
   const total = st.a.reduce((x,y) => x+y, 0);
-  const top = topNames(sc);
   $("sTot").textContent = total;
   $("sMean").textContent = (total/N).toFixed(2);
   $("sHigh").textContent = st.a.filter(v => v >= 5).length;
   $("who").textContent = [st.name, st.date].filter(Boolean).join(" · ");
   $("tbody").innerHTML = sc.map(s => {
-    const t = top.includes(s.name);
-    return `<tr class="${t ? "top3" : ""}"><td>${esc(s.name)}${t ? '<span class="tag">Highest</span>' : ""}</td><td class="n hm">${s.items.join(", ")}</td><td class="n">${s.total}</td><td class="n">${s.mean.toFixed(1)}</td><td><div class="meter"><i style="width:${(s.mean-1)/5*100}%"></i></div></td></tr>`;
+    const l = level(s.mean);
+    return `<tr class="l${l}"><td>${esc(s.name)}</td><td class="n hm">${s.items.join(", ")}</td><td class="n">${s.total}</td><td class="n">${s.mean.toFixed(1)}</td><td><span class="tag">${BANDS[l][1]}</span></td><td class="bm"><div class="meter"><i style="width:${(s.mean-1)/5*100}%"></i></div></td></tr>`;
   }).join("");
+  $("bands").innerHTML = "Rating by mean: " + BANDS.map(b => `<span>${b[1]} ${b[2]}</span>`).join("");
   $("ans").innerHTML = st.a.map((v,i) => `<button data-i="${i}" aria-label="Statement ${i+1}, rated ${v}">${i+1}: <b>${v}</b></button>`).join("");
 }
 
@@ -350,7 +354,6 @@ function makePdf(pages){ // pages: array of content-stream strings, A4 595x842
 }
 function buildPdf(){
   const sc = score(), total = st.a.reduce((x,y)=>x+y,0);
-  const top = topNames(sc);
   const pages = []; let c = "", y = 0;
   const L = 50, R = 545;
   const col = (r,g,b) => `${r} ${g} ${b} rg `;
@@ -369,20 +372,21 @@ function buildPdf(){
   stats.forEach((s,i) => { const x = L + i*170; rect(x, y+16, 150, 2, TEAL); text(x, y, s[1], 18, true); text(x, y-14, s[0] + ", " + s[2], 8.5, false, GREY); });
   y -= 44;
   // table header
-  const cx = { name: L, items: 262, total: 372, mean: 410, high: 446, bar: 458 };
+  const cx = { name: L, items: 234, total: 336, mean: 368, high: 392, rate: 402, bar: 462 };
   text(cx.name, y, "Schema", 8.5, true, GREY); text(cx.items, y, "Items", 8.5, true, GREY);
-  rtext(cx.total, y, "Total", 8.5, true, GREY); rtext(cx.mean, y, "Mean", 8.5, true, GREY); rtext(cx.high, y, "5-6", 8.5, true, GREY);
+  rtext(cx.total, y, "Total", 8.5, true, GREY); rtext(cx.mean, y, "Mean", 8.5, true, GREY); rtext(cx.high, y, "5-6", 8.5, true, GREY); text(cx.rate, y, "Rating", 8.5, true, GREY);
   text(cx.bar, y, "Mean, 1 to 6", 8.5, true, GREY);
   y -= 6; line(y, "0.11 0.11 0.13", 1); y -= 16;
   for (const s of sc) {
-    const t = top.includes(s.name);
-    text(cx.name, y, s.name, 9.5, t); text(cx.items, y, s.items.join(", "), 8.5, false, GREY);
+    const l = level(s.mean), t = l >= 3, lc = [GREY, TEAL, TEAL, HOT, HOT][l];
+    text(cx.name, y, s.name, 9, t); text(cx.items, y, s.items.join(", "), 8, false, GREY);
     rtext(cx.total, y, String(s.total), 9.5, t); rtext(cx.mean, y, s.mean.toFixed(1), 9.5, t); rtext(cx.high, y, String(s.high), 9.5, false);
-    const bw = R - cx.bar; rect(cx.bar, y-1, bw, 7, RULE); rect(cx.bar, y-1, Math.max(0.01,(s.mean-1)/5*bw), 7, t ? HOT : TEAL);
+    text(cx.rate, y, BANDS[l][1], 9, l >= 2, lc);
+    const bw = R - cx.bar; rect(cx.bar, y-1, bw, 7, RULE); rect(cx.bar, y-1, Math.max(0.01,(s.mean-1)/5*bw), 7, [ "0.62 0.73 0.73", TEAL, TEAL, HOT, HOT][l]);
     y -= 8; line(y, RULE, 0.5); y -= 14;
   }
   y -= 6;
-  const note = "Scoring follows the YSQ-S3 scoring form: each schema's five items are added for a Total (5 to 30) and averaged for a Mean (1 to 6). The form gives no cut-off for a high score; the three schemas with the highest means are shown in bold with a coral bar. '5-6' is the number of that schema's items rated 5 (mostly true) or 6 (describes me perfectly). Rating scale: 1 Completely untrue of me, 2 Mostly untrue of me, 3 Slightly more true than untrue, 4 Moderately true of me, 5 Mostly true of me, 6 Describes me perfectly.";
+  const note = "Scoring follows the YSQ-S3 scoring form: each schema's five items are added for a Total (5 to 30) and averaged for a Mean (1 to 6). The form gives no official cut-offs, so each schema's Rating comes from its mean, in bands that follow the answer scale: Low 1.0 to 1.9, Mild 2.0 to 2.9, Moderate 3.0 to 3.9, High 4.0 to 4.9, Very high 5.0 to 6.0. High and Very high schemas are shown in bold with a coral bar. '5-6' is the number of that schema's items rated 5 (mostly true) or 6 (describes me perfectly). Rating scale: 1 Completely untrue of me, 2 Mostly untrue of me, 3 Slightly more true than untrue, 4 Moderately true of me, 5 Mostly true of me, 6 Describes me perfectly.";
   for (const l of wrap(note, 8.5, R-L)) { text(L, y, l, 8.5, false, GREY); y -= 12; }
   footer();
 
