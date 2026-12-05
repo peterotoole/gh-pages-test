@@ -90,12 +90,12 @@ footer{font-size:12px;color:var(--mute);margin-top:28px;line-height:1.5}
       <p>Choose the highest rating from 1 to 6 that best describes you.</p>
       <div class="scale" id="scale"></div>
       <div class="fields">
-        <div><label for="nm">Name or ID (optional, only used on your PDF)</label><input id="nm" autocomplete="off"></div>
         <div><label for="dt">Date</label><input id="dt" type="date"></div>
       </div>
       <div class="row">
         <button class="primary" id="start">Start</button>
         <button class="link hidden" id="reset1">Start over</button>
+        <button id="rand">Testing only: randomize answers</button>
       </div>
       <p class="small mute" style="margin:16px 0 0">Your answers stay in this browser only. Nothing is sent anywhere. Progress is saved on this device until you press Start over.</p>
     </div>
@@ -103,7 +103,7 @@ footer{font-size:12px;color:var(--mute);margin-top:28px;line-height:1.5}
 
   <!-- Question -->
   <section id="quiz" class="hidden">
-    <div class="top"><span id="count">1 of 90</span><button class="link" id="exit">Save and exit</button></div>
+    <div class="top"><span id="count">1 of 90</span></div>
     <div class="bar"><i id="prog"></i></div>
     <div class="card">
       <div class="qn" id="qn">Statement 1</div>
@@ -259,7 +259,7 @@ const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catc
 
 $("scale").innerHTML = SCALE.map((s,i) => `<div><b>${i+1}</b> ${s}</div>`).join("");
 $("opts").innerHTML = SCALE.map((s,i) => `<button class="opt" data-v="${i+1}"><span>${i+1}</span><span>${s}</span></button>`).join("");
-$("nm").value = st.name; $("dt").value = st.date;
+$("dt").value = st.date;
 
 const answered = () => st.a.filter(Boolean).length;
 const firstEmpty = () => { const k = st.a.indexOf(0); return k < 0 ? N : k; };
@@ -305,7 +305,7 @@ function score(){
     const vals = items.map(n => st.a[n-1]);
     const total = vals.reduce((x,y) => x+y, 0);
     return { name, items, vals, total, mean: total/5, high: vals.filter(v => v >= 5).length };
-  });
+  }).sort((x,y) => y.total - x.total); // highest scoring schema first (ties keep form order)
 }
 // Rating bands on the 1-6 mean (the scoring form has no official cut-offs)
 const BANDS = [[1,"Low","1.0 to 1.9"],[2,"Mild","2.0 to 2.9"],[3,"Moderate","3.0 to 3.9"],[4,"High","4.0 to 4.9"],[5,"Very high","5.0 to 6.0"]];
@@ -316,7 +316,7 @@ function renderResults(){
   $("sTot").textContent = total;
   $("sMean").textContent = (total/N).toFixed(2);
   $("sHigh").textContent = st.a.filter(v => v >= 5).length;
-  $("who").textContent = [st.name, st.date].filter(Boolean).join(" · ");
+  $("who").textContent = st.date || "";
   $("tbody").innerHTML = sc.map(s => {
     const l = level(s.mean);
     return `<tr class="l${l}"><td>${esc(s.name)}</td><td class="n hm">${s.items.join(", ")}</td><td class="n">${s.total}</td><td class="n">${s.mean.toFixed(1)}</td><td><span class="tag">${BANDS[l][1]}</span></td><td class="bm"><div class="meter"><i style="width:${(s.mean-1)/5*100}%"></i></div></td></tr>`;
@@ -367,7 +367,7 @@ function buildPdf(){
 
   newPage();
   text(L, y, "YSQ-S3 Results", 22, true); y -= 20;
-  text(L, y, [st.name ? "Name: " + st.name : "", st.date ? "Date: " + st.date : ""].filter(Boolean).join("     "), 11, false, GREY); y -= 30;
+  text(L, y, st.date ? "Date: " + st.date : "", 11, false, GREY); y -= 30;
   const stats = [["Total score", String(total), "range 90 to 540"],["Mean score", (total/N).toFixed(2), "range 1 to 6"],["Items rated 5 or 6", String(st.a.filter(v=>v>=5).length), "of 90"]];
   stats.forEach((s,i) => { const x = L + i*170; rect(x, y+16, 150, 2, TEAL); text(x, y, s[1], 18, true); text(x, y-14, s[0] + ", " + s[2], 8.5, false, GREY); });
   y -= 44;
@@ -428,7 +428,7 @@ function armReset(btn){
   if (btn.dataset.armed) {
     st = { a: Array(N).fill(0), i: 0, name: "", date: today() };
     try { localStorage.removeItem(KEY); } catch (e) {}
-    $("nm").value = ""; $("dt").value = st.date; btn.dataset.armed = ""; btn.textContent = "Start over";
+    $("dt").value = st.date; btn.dataset.armed = ""; btn.textContent = "Start over";
     refreshIntro(); show("intro"); return;
   }
   btn.dataset.armed = "1"; btn.textContent = "Tap again to erase all answers";
@@ -436,7 +436,6 @@ function armReset(btn){
 }
 
 /* ---------- Events ---------- */
-$("nm").addEventListener("input", e => { st.name = e.target.value; save(); });
 $("dt").addEventListener("input", e => { st.date = e.target.value; save(); });
 $("start").addEventListener("click", () => {
   if (answered() === N) { renderResults(); show("results"); return; }
@@ -445,7 +444,10 @@ $("start").addEventListener("click", () => {
 $("opts").addEventListener("click", e => { const b = e.target.closest(".opt"); if (b) answer(+b.dataset.v); });
 $("back").addEventListener("click", () => { if (st.i > 0) { st.i--; save(); renderQ(); } });
 $("next").addEventListener("click", advance);
-$("exit").addEventListener("click", () => { refreshIntro(); show("intro"); });
+$("rand").addEventListener("click", () => {
+  st.a = st.a.map(() => 1 + Math.floor(Math.random() * 6)); st.i = 0; save();
+  refreshIntro(); renderResults(); show("results");
+});
 $("edit").addEventListener("click", () => { st.i = 0; save(); renderQ(); show("quiz"); });
 $("ans").addEventListener("click", e => { const b = e.target.closest("button"); if (b) { st.i = +b.dataset.i; save(); renderQ(); show("quiz"); } });
 $("pdf").addEventListener("click", downloadPdf);
